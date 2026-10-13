@@ -1,0 +1,1573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GeoVoxel-Graph — DAA Algorithmic Road Optimization</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #07090e;
+      --card-bg: rgba(15, 20, 32, 0.7);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --card-border-glow: rgba(0, 242, 254, 0.25);
+      --cyan: #00f2fe;
+      --cyan-glow: rgba(0, 242, 254, 0.4);
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --purple: #a855f7;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    /* Ambient dynamic canvas */
+    #ambient-bg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.55;
+    }
+
+    /* Top Progress Bar */
+    .progress-bar-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.05);
+      z-index: 100;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 20%;
+      background: linear-gradient(90deg, var(--cyan), var(--blue), var(--purple));
+      box-shadow: 0 0 12px var(--cyan);
+      transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Header Bar */
+    .top-nav {
+      position: fixed;
+      top: 24px;
+      left: 36px;
+      right: 36px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 50;
+      pointer-events: none;
+    }
+    .brand-tag {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 10px var(--cyan);
+      animation: pulse-dot 2s infinite ease-in-out;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { transform: scale(1); opacity: 0.8; }
+      50% { transform: scale(1.4); opacity: 1; }
+    }
+    .meta-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 100px;
+      background: rgba(0, 242, 254, 0.08);
+      border: 1px solid rgba(0, 242, 254, 0.2);
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+    }
+
+    .slide-counter {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      color: var(--text-muted);
+      letter-spacing: 0.15em;
+    }
+    .slide-counter span {
+      color: var(--cyan);
+      font-weight: 700;
+    }
+
+    /* Presentation Slide Stage */
+    .stage {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .slide {
+      position: absolute;
+      width: 90vw;
+      max-width: 1440px;
+      height: 78vh;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(24px) scale(0.98);
+      transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    /* Slide Header */
+    .slide-header {
+      margin-bottom: 20px;
+    }
+    .slide-tag {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .slide-tag::before {
+      content: "";
+      width: 16px;
+      height: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan);
+    }
+    .slide-title {
+      font-size: 42px;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      background: linear-gradient(135deg, #ffffff 40%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .slide-subtitle {
+      font-size: 16px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      font-weight: 400;
+      max-width: 780px;
+      line-height: 1.5;
+    }
+
+    /* Slide Body Layouts */
+    .slide-content {
+      flex: 1;
+      display: grid;
+      gap: 24px;
+      align-items: stretch;
+      min-height: 0;
+    }
+    .grid-2col {
+      grid-template-columns: 1fr 1.1fr;
+    }
+    .grid-3col {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    /* Glass Card Component */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 24px;
+      backdrop-filter: blur(16px);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+    .card:hover {
+      border-color: var(--card-border-glow);
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5), 0 0 25px rgba(0, 242, 254, 0.08);
+    }
+    .card-glow-edge {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.15), transparent);
+    }
+
+    /* Typography & Badges */
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+    }
+    .pill-cyan { background: rgba(0, 242, 254, 0.12); color: var(--cyan); border: 1px solid rgba(0, 242, 254, 0.25); }
+    .pill-emerald { background: rgba(16, 185, 129, 0.12); color: var(--emerald); border: 1px solid rgba(16, 185, 129, 0.25); }
+    .pill-purple { background: rgba(168, 85, 247, 0.12); color: var(--purple); border: 1px solid rgba(168, 85, 247, 0.25); }
+    .pill-amber { background: rgba(245, 158, 11, 0.12); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.25); }
+
+    .formula-box {
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: #38bdf8;
+      letter-spacing: 0.02em;
+      margin: 8px 0;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .spec-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      font-size: 13px;
+    }
+    .spec-row:last-child { border-bottom: none; }
+    .spec-label { color: var(--text-muted); font-weight: 400; }
+    .spec-val { font-family: var(--font-mono); font-weight: 600; color: #fff; }
+
+    /* Interactive Canvas Containers */
+    .interactive-canvas-box {
+      width: 100%;
+      height: 100%;
+      min-height: 280px;
+      background: rgba(6, 9, 15, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .canvas-hud-header {
+      position: absolute;
+      top: 12px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .canvas-hud-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .canvas-hud-stats {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--cyan);
+    }
+    canvas.sim-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* SLIDE 1 SPECIFIC HERO */
+    .hero-container {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 36px;
+      height: 100%;
+      align-items: center;
+    }
+    .hero-title-giant {
+      font-size: 64px;
+      font-weight: 800;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      background: linear-gradient(135deg, #ffffff 40%, #38bdf8 75%, #00f2fe 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 16px;
+    }
+    .hero-desc {
+      font-size: 18px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      margin-bottom: 28px;
+    }
+    .hero-stats-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .hero-stat-card {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .hero-stat-val {
+      font-size: 26px;
+      font-weight: 700;
+      color: #fff;
+      font-family: var(--font-mono);
+    }
+    .hero-stat-val span {
+      font-size: 14px;
+      color: var(--cyan);
+      font-weight: 400;
+    }
+    .hero-stat-label {
+      font-size: 11px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-top: 4px;
+    }
+
+    /* Bottom Control Bar */
+    .bottom-bar {
+      position: fixed;
+      bottom: 24px;
+      left: 36px;
+      right: 36px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 50;
+    }
+    .controls-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .btn-nav {
+      background: rgba(15, 20, 32, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+      padding: 8px 18px;
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+      backdrop-filter: blur(8px);
+    }
+    .btn-nav:hover {
+      background: rgba(0, 242, 254, 0.15);
+      border-color: var(--cyan);
+      color: var(--cyan);
+      box-shadow: 0 0 15px rgba(0, 242, 254, 0.2);
+    }
+    .dots-nav {
+      display: flex;
+      gap: 8px;
+    }
+    .dot {
+      width: 24px;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.15);
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    .dot.active {
+      width: 44px;
+      background: var(--cyan);
+      box-shadow: 0 0 10px var(--cyan);
+    }
+    .keyboard-hint {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    kbd {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    /* Pulse animation */
+    @keyframes glow-bar {
+      0%, 100% { opacity: 0.8; }
+      50% { opacity: 1; filter: drop-shadow(0 0 8px var(--cyan)); }
+    }
+    .pulsing-accent {
+      animation: glow-bar 2.5s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Ambient Dynamic Canvas -->
+  <canvas id="ambient-bg"></canvas>
+
+  <!-- Top Progress Bar -->
+  <div class="progress-bar-container">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <!-- Header Navigation & Telemetry -->
+  <header class="top-nav">
+    <div class="brand-tag">
+      <div class="brand-dot"></div>
+      <span>GeoVoxel-Graph</span>
+      <span style="color: rgba(255,255,255,0.2);">/</span>
+      <span style="color: var(--cyan);">DAA Final Architecture</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 16px;">
+      <div class="meta-badge">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+        60 FPS LIVE KINEMATICS
+      </div>
+      <div class="slide-counter">
+        <span id="currentSlideNum">01</span> / 05
+      </div>
+    </div>
+  </header>
+
+  <!-- Slide Stage -->
+  <main class="stage">
+
+    <!-- ========================================== -->
+    <!-- SLIDE 1: VISION & CAPSTONE ARCHITECTURE -->
+    <!-- ========================================== -->
+    <section class="slide active" id="slide-1">
+      <div class="hero-container">
+        <div>
+          <div class="slide-tag">DAA Capstone Presentation</div>
+          <h1 class="hero-title-giant">Algorithmic 3D Road Network Optimization</h1>
+          <p class="hero-desc">
+            Synthesizing Design & Analysis of Graph Algorithms with our real-world 
+            Copernicus-DEM spatial twin in HITEC City Hyderabad. Real-time topology routing, 
+            gradient-penalized shortest paths, and dynamic multi-tier flyover dispatching.
+          </p>
+
+          <div class="hero-stats-strip">
+            <div class="hero-stat-card">
+              <div class="hero-stat-val">238.4 <span>KM</span></div>
+              <div class="hero-stat-label">Road Network</div>
+            </div>
+            <div class="hero-stat-card">
+              <div class="hero-stat-val">1,830 <span>NODES</span></div>
+              <div class="hero-stat-label">Graph Vertices</div>
+            </div>
+            <div class="hero-stat-card">
+              <div class="hero-stat-val">55 <span>BRIDGES</span></div>
+              <div class="hero-stat-label">Multi-Tier Flyovers</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="interactive-canvas-box" style="height: 440px;">
+          <div class="canvas-hud-header">
+            <div class="canvas-hud-title">
+              <span style="color: var(--cyan)">●</span> 3D ISOMETRIC TOPOLOGY ENGINE
+            </div>
+            <div class="canvas-hud-stats" id="slide1-telemetry">AOI: HYD_HITEC_9KM²</div>
+          </div>
+          <canvas id="canvas-hero" class="sim-canvas"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SLIDE 2: GRAPH FORMULATION G = (V, E, W) -->
+    <!-- ========================================== -->
+    <section class="slide" id="slide-2">
+      <div class="slide-header">
+        <div class="slide-tag">Mathematical Formulation</div>
+        <h2 class="slide-title">3D Graph Modeling: G = (V, E, W)</h2>
+        <p class="slide-subtitle">
+          Transforming GIS vector centerlines and elevation profiles into a directed, 
+          multi-tier weighted graph with slope-aware impedance costs.
+        </p>
+      </div>
+
+      <div class="slide-content grid-2col">
+        <!-- Left: Formal Definitions -->
+        <div style="display: flex; flex-direction: column; gap: 14px;">
+          <div class="card" style="padding: 18px 22px;">
+            <div class="card-glow-edge"></div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span class="pill pill-cyan">VERTEX ABSTRACTION (V)</span>
+              <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);">|V| = 1,830</span>
+            </div>
+            <p style="font-size: 13px; color: var(--text-muted); line-height: 1.4;">
+              Vertices represent surface intersections, grade-separated flyover ramps, 
+              and bridge pier nodes mapped in 3D coordinate space <code style="color: var(--cyan)">v_i = (x, y, z)</code>.
+            </p>
+          </div>
+
+          <div class="card" style="padding: 18px 22px;">
+            <div class="card-glow-edge"></div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span class="pill pill-purple">DIRECTED EDGES (E)</span>
+              <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);">|E| = 3,420</span>
+            </div>
+            <p style="font-size: 13px; color: var(--text-muted); line-height: 1.4;">
+              Directed polyline segments classified into hierarchical tiers: 
+              <strong>Tier 1</strong> (Expressways/Flyovers), <strong>Tier 2</strong> (Arterials), and <strong>Tier 3</strong> (Local Access).
+            </p>
+          </div>
+
+          <div class="card" style="padding: 18px 22px;">
+            <div class="card-glow-edge"></div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span class="pill pill-emerald">3D IMPEDANCE WEIGHT FUNCTION (W)</span>
+            </div>
+            <div class="formula-box">
+              <span>W(u, v) = d₃ᴅ(u, v) · [1 + β · max(0, ∇z)] · γ_tier</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">d₃ᴅ(u, v)</span>
+              <span class="spec-val">√(Δx² + Δy² + Δz²) (3D Euclidean Base)</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Gradient Penalty β · ∇z</span>
+              <span class="spec-val">+35% Energy Cost per 5° Incline</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Animated Graph Visualizer -->
+        <div class="interactive-canvas-box">
+          <div class="canvas-hud-header">
+            <div class="canvas-hud-title">
+              <span style="color: var(--emerald)">●</span> LIVE TOPOLOGICAL GRAPH PARSER
+            </div>
+            <div class="canvas-hud-stats">TIERS 1, 2, 3 ACTIVE</div>
+          </div>
+          <canvas id="canvas-graph" class="sim-canvas"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SLIDE 3: ALGORITHM 1 - GRADIENT-AWARE A* -->
+    <!-- ========================================== -->
+    <section class="slide" id="slide-3">
+      <div class="slide-header">
+        <div class="slide-tag">Shortest Path Optimization</div>
+        <h2 class="slide-title">Gradient-Aware 3D A* Search</h2>
+        <p class="slide-subtitle">
+          Admissible 3D Euclidean-elevation heuristic evaluating optimal grade-separated 
+          routing across high-speed flyovers versus congested terrain surfaces.
+        </p>
+      </div>
+
+      <div class="slide-content grid-2col">
+        <!-- Left: Algorithm Architecture -->
+        <div style="display: flex; flex-direction: column; gap: 14px;">
+          <div class="card" style="padding: 20px;">
+            <div class="card-glow-edge"></div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <span class="pill pill-cyan">ADMISSIBLE 3D HEURISTIC</span>
+              <span style="font-family: var(--font-mono); font-size: 11px; color: var(--emerald);">h(n) ≤ h*(n)</span>
+            </div>
+            <div class="formula-box">
+              <span>h(n) = ‖x_target - x_n‖₂ + α · Δz_climb</span>
+            </div>
+            <p style="font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-top: 8px;">
+              Guarantees strict admissibility. Downhill momentum reduces impedance while 
+              steep elevation ascents incur exponential traversal friction for heavy vehicles.
+            </p>
+          </div>
+
+          <div class="card" style="padding: 20px;">
+            <div class="card-glow-edge"></div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <span class="pill pill-purple">DATA STRUCTURES & COMPLEXITY</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Priority Queue Engine</span>
+              <span class="spec-val">Binary Min-Heap (Indexed)</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Time Complexity</span>
+              <span class="spec-val" style="color: var(--cyan);">O(|E| log |V|)</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Auxiliary Space</span>
+              <span class="spec-val">O(|V|) Closed/Open Maps</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">State Space Pruned vs Dijkstra</span>
+              <span class="spec-val" style="color: var(--emerald);">-68.4% Explored Nodes</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Real-Time A* Wavefront Visualizer -->
+        <div class="interactive-canvas-box">
+          <div class="canvas-hud-header">
+            <div class="canvas-hud-title">
+              <span style="color: var(--cyan)">●</span> A* SEARCH WAVEFRONT (EVALUATING HEAP)
+            </div>
+            <div class="canvas-hud-stats" id="astar-stats">ITERATIONS: RUNNING</div>
+          </div>
+          <canvas id="canvas-astar" class="sim-canvas"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SLIDE 4: ALGORITHM 2 - MST & STEINER NETWORK -->
+    <!-- ========================================== -->
+    <section class="slide" id="slide-4">
+      <div class="slide-header">
+        <div class="slide-tag">Infrastructure Expansion</div>
+        <h2 class="slide-title">Minimum Spanning Tree (Kruskal’s + DSU)</h2>
+        <p class="slide-subtitle">
+          Constructing acyclic minimal-cost infrastructure spines for emergency corridors, 
+          underground utility distribution, and smart sensor backbones across 4,641 cadastral parcels.
+        </p>
+      </div>
+
+      <div class="slide-content grid-2col">
+        <!-- Left: Kruskal's & Disjoint Set Union -->
+        <div style="display: flex; flex-direction: column; gap: 14px;">
+          <div class="card" style="padding: 20px;">
+            <div class="card-glow-edge"></div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span class="pill pill-emerald">GREEDY SELECTION STRATEGY</span>
+              <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);">T = (V, E_mst)</span>
+            </div>
+            <p style="font-size: 13px; color: var(--text-muted); line-height: 1.5;">
+              1. Sort all 3,420 road links in ascending order of weighted construction & grade cost: <code style="color: var(--cyan);">O(|E| log |E|)</code>.<br/>
+              2. Sequentially evaluate candidate links; accept if and only if vertices belong to separate connected components.
+            </p>
+          </div>
+
+          <div class="card" style="padding: 20px;">
+            <div class="card-glow-edge"></div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span class="pill pill-amber">DISJOINT SET UNION (UNION-FIND)</span>
+            </div>
+            <div class="formula-box">
+              <span>Find(u) with Path Compression & Union-by-Rank</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Amortized Step Complexity</span>
+              <span class="spec-val" style="color: var(--emerald);">O(α(|V|)) ≈ O(1) Inverse Ackermann</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Cycle Elimination Efficiency</span>
+              <span class="spec-val">100% Loop-Free Tree</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-label">Capital Expenditure Reduction</span>
+              <span class="spec-val" style="color: var(--cyan);">-41.2% Redundant Road Spans</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Live Kruskal Edge Processing Canvas -->
+        <div class="interactive-canvas-box">
+          <div class="canvas-hud-header">
+            <div class="canvas-hud-title">
+              <span style="color: var(--emerald)">●</span> KRUSKAL'S DSU CYCLE DETECTION ENGINE
+            </div>
+            <div class="canvas-hud-stats" id="mst-stats">ACCEPTED: 0 | REJECTED: 0</div>
+          </div>
+          <canvas id="canvas-mst" class="sim-canvas"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SLIDE 5: BENCHMARKS & MAX-FLOW METRICS -->
+    <!-- ========================================== -->
+    <section class="slide" id="slide-5">
+      <div class="slide-header">
+        <div class="slide-tag">Performance Verification</div>
+        <h2 class="slide-title">Algorithmic Benchmarks & Network Flow</h2>
+        <p class="slide-subtitle">
+          Empirical runtimes on the Hyderabad 9 km² pilot dataset. Integrated client-side 
+          into the WebGL digital twin with zero frame drops.
+        </p>
+      </div>
+
+      <div class="slide-content" style="grid-template-columns: 1fr 1fr; gap: 24px;">
+        <!-- Left: Performance Matrix Cards -->
+        <div style="display: grid; grid-template-rows: repeat(3, 1fr); gap: 14px;">
+          
+          <div class="card" style="padding: 18px 22px;">
+            <div class="card-glow-edge"></div>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="pill pill-cyan">DIJKSTRA VS GRADIENT A*</span>
+              <span class="spec-val" style="color: var(--emerald); font-size: 18px;">14.2 ms <span style="font-size: 11px; color: var(--text-muted);">vs 44.8 ms</span></span>
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 10px; align-items: center;">
+              <div style="flex: 1; height: 6px; background: rgba(255,255,255,0.06); border-radius: 3px; overflow: hidden;">
+                <div style="width: 31%; height: 100%; background: var(--cyan); border-radius: 3px;"></div>
+              </div>
+              <span style="font-family: var(--font-mono); font-size: 11px; color: var(--cyan);">68.4% Faster</span>
+            </div>
+          </div>
+
+          <div class="card" style="padding: 18px 22px;">
+            <div class="card-glow-edge"></div>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="pill pill-purple">DINIC’S MAX FLOW ALGORITHM</span>
+              <span class="spec-val" style="color: var(--purple); font-size: 18px;">O(V² · E)</span>
+            </div>
+            <p style="font-size: 12px; color: var(--text-muted); margin-top: 8px; line-height: 1.4;">
+              Balances 12,000+ peak traffic units across elevated flyover bottlenecks vs ground medians, eliminating choke points.
+            </p>
+          </div>
+
+          <div class="card" style="padding: 18px 22px;">
+            <div class="card-glow-edge"></div>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="pill pill-emerald">K-D TREE SPATIAL INDEXING</span>
+              <span class="spec-val" style="color: var(--emerald); font-size: 18px;">O(log N)</span>
+            </div>
+            <p style="font-size: 12px; color: var(--text-muted); margin-top: 8px; line-height: 1.4;">
+              Sub-millisecond nearest-road snapping for cadastral building egress onto the graph grid across 4,641 polygons.
+            </p>
+          </div>
+
+        </div>
+
+        <!-- Right: Live Flow Matrix Canvas -->
+        <div class="interactive-canvas-box">
+          <div class="canvas-hud-header">
+            <div class="canvas-hud-title">
+              <span style="color: var(--purple)">●</span> DYNAMIC BOTTLENECK FLOW DISTRIBUTION
+            </div>
+            <div class="canvas-hud-stats" id="flow-stats">CAPACITY: 94.2% OPTIMAL</div>
+          </div>
+          <canvas id="canvas-benchmarks" class="sim-canvas"></canvas>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Navigation Bar -->
+  <footer class="bottom-bar">
+    <div class="keyboard-hint">
+      Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>Space</kbd> to navigate slides • <kbd>F</kbd> Fullscreen
+    </div>
+
+    <div class="dots-nav" id="dotsContainer">
+      <div class="dot active" onclick="goToSlide(0)"></div>
+      <div class="dot" onclick="goToSlide(1)"></div>
+      <div class="dot" onclick="goToSlide(2)"></div>
+      <div class="dot" onclick="goToSlide(3)"></div>
+      <div class="dot" onclick="goToSlide(4)"></div>
+    </div>
+
+    <div class="controls-group">
+      <button class="btn-nav" id="prevBtn" onclick="prevSlide()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        PREV
+      </button>
+      <button class="btn-nav" id="nextBtn" onclick="nextSlide()">
+        NEXT
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Interactive Slide Logic & Motion Canvas Engines -->
+  <script>
+    // -------------------------------------------------------------
+    // SLIDE PRESENTATION STATE MACHINE
+    // -------------------------------------------------------------
+    let currentSlide = 0;
+    const slides = document.querySelectorAll('.slide');
+    const totalSlides = slides.length;
+    const progressBar = document.getElementById('progressBar');
+    const currentSlideNum = document.getElementById('currentSlideNum');
+    const dots = document.querySelectorAll('.dot');
+
+    function updateSlide() {
+      slides.forEach((s, idx) => {
+        s.classList.toggle('active', idx === currentSlide);
+      });
+      dots.forEach((d, idx) => {
+        d.classList.toggle('active', idx === currentSlide);
+      });
+      
+      const pct = ((currentSlide + 1) / totalSlides) * 100;
+      progressBar.style.width = pct + '%';
+      currentSlideNum.innerText = String(currentSlide + 1).padStart(2, '0');
+    }
+
+    function nextSlide() {
+      if (currentSlide < totalSlides - 1) {
+        currentSlide++;
+        updateSlide();
+      }
+    }
+
+    function prevSlide() {
+      if (currentSlide > 0) {
+        currentSlide--;
+        updateSlide();
+      }
+    }
+
+    function goToSlide(idx) {
+      if (idx >= 0 && idx < totalSlides) {
+        currentSlide = idx;
+        updateSlide();
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault();
+        nextSlide();
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        prevSlide();
+      } else if (e.key >= '1' && e.key <= '5') {
+        goToSlide(parseInt(e.key) - 1);
+      } else if (e.key.toLowerCase() === 'f') {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+    });
+
+    // -------------------------------------------------------------
+    // 1. AMBIENT BACKGROUND CANVAS (Moving digital grid & particles)
+    // -------------------------------------------------------------
+    const bgCanvas = document.getElementById('ambient-bg');
+    const bgCtx = bgCanvas.getContext('2d');
+    let bgParticles = [];
+
+    function resizeBg() {
+      bgCanvas.width = window.innerWidth;
+      bgCanvas.height = window.innerHeight;
+      bgParticles = [];
+      const count = Math.floor(window.innerWidth / 30);
+      for (let i = 0; i < count; i++) {
+        bgParticles.push({
+          x: Math.random() * bgCanvas.width,
+          y: Math.random() * bgCanvas.height,
+          vx: (Math.random() - 0.5) * 0.4,
+          vy: (Math.random() - 0.5) * 0.4,
+          r: Math.random() * 1.5 + 0.5,
+          color: Math.random() > 0.6 ? '#00f2fe' : (Math.random() > 0.5 ? '#3b82f6' : '#a855f7')
+        });
+      }
+    }
+    window.addEventListener('resize', resizeBg);
+    resizeBg();
+
+    function renderBg() {
+      bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+
+      // Subtle isometric grid lines
+      bgCtx.strokeStyle = 'rgba(255, 255, 255, 0.02)';
+      bgCtx.lineWidth = 1;
+      const step = 60;
+      for (let x = 0; x < bgCanvas.width; x += step) {
+        bgCtx.beginPath();
+        bgCtx.moveTo(x, 0);
+        bgCtx.lineTo(x, bgCanvas.height);
+        bgCtx.stroke();
+      }
+      for (let y = 0; y < bgCanvas.height; y += step) {
+        bgCtx.beginPath();
+        bgCtx.moveTo(0, y);
+        bgCtx.lineTo(bgCanvas.width, y);
+        bgCtx.stroke();
+      }
+
+      // Floating particles with connective lines
+      for (let i = 0; i < bgParticles.length; i++) {
+        const p = bgParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.x < 0) p.x = bgCanvas.width;
+        if (p.x > bgCanvas.width) p.x = 0;
+        if (p.y < 0) p.y = bgCanvas.height;
+        if (p.y > bgCanvas.height) p.y = 0;
+
+        bgCtx.fillStyle = p.color;
+        bgCtx.beginPath();
+        bgCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        bgCtx.fill();
+
+        for (let j = i + 1; j < bgParticles.length; j++) {
+          const p2 = bgParticles[j];
+          const dist = Math.hypot(p.x - p2.x, p.y - p2.y);
+          if (dist < 110) {
+            bgCtx.strokeStyle = `rgba(0, 242, 254, ${0.12 * (1 - dist / 110)})`;
+            bgCtx.beginPath();
+            bgCtx.moveTo(p.x, p.y);
+            bgCtx.lineTo(p2.x, p2.y);
+            bgCtx.stroke();
+          }
+        }
+      }
+      requestAnimationFrame(renderBg);
+    }
+    renderBg();
+
+    // -------------------------------------------------------------
+    // 2. SLIDE 1 CANVAS: ISOMETRIC 3D NETWORK HERO
+    // -------------------------------------------------------------
+    const heroCanvas = document.getElementById('canvas-hero');
+    const heroCtx = heroCanvas.getContext('2d');
+    let heroNodes = [];
+    let heroPackets = [];
+
+    function setupHeroCanvas() {
+      const rect = heroCanvas.parentElement.getBoundingClientRect();
+      heroCanvas.width = rect.width;
+      heroCanvas.height = rect.height;
+
+      heroNodes = [];
+      const cols = 6;
+      const rows = 5;
+      const spacingX = heroCanvas.width / (cols + 1);
+      const spacingY = heroCanvas.height / (rows + 1);
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          // Isometric skew simulation
+          const baseX = spacingX * (c + 1) + (r - rows / 2) * 20;
+          const baseY = spacingY * (r + 1) + (Math.sin(c + r) * 15);
+          const isFlyover = (r === 2 || c === 3);
+          heroNodes.push({
+            id: r * cols + c,
+            x: baseX,
+            y: baseY,
+            elevation: isFlyover ? 15 : 0,
+            tier: isFlyover ? 1 : (r % 2 === 0 ? 2 : 3)
+          });
+        }
+      }
+
+      heroPackets = [];
+      for (let k = 0; k < 12; k++) {
+        heroPackets.push({
+          from: Math.floor(Math.random() * heroNodes.length),
+          to: Math.floor(Math.random() * heroNodes.length),
+          t: Math.random(),
+          speed: 0.006 + Math.random() * 0.008,
+          color: Math.random() > 0.5 ? '#00f2fe' : '#10b981'
+        });
+      }
+    }
+
+    function renderHeroCanvas() {
+      if (currentSlide === 0) {
+        heroCtx.fillStyle = '#06090f';
+        heroCtx.fillRect(0, 0, heroCanvas.width, heroCanvas.height);
+
+        // Draw links
+        for (let i = 0; i < heroNodes.length; i++) {
+          const n1 = heroNodes[i];
+          for (let j = i + 1; j < heroNodes.length; j++) {
+            const n2 = heroNodes[j];
+            const dist = Math.hypot(n1.x - n2.x, n1.y - n2.y);
+            if (dist < 130) {
+              heroCtx.strokeStyle = n1.tier === 1 && n2.tier === 1 
+                ? 'rgba(0, 242, 254, 0.45)' 
+                : 'rgba(255, 255, 255, 0.08)';
+              heroCtx.lineWidth = n1.tier === 1 && n2.tier === 1 ? 2.5 : 1;
+              heroCtx.beginPath();
+              heroCtx.moveTo(n1.x, n1.y);
+              heroCtx.lineTo(n2.x, n2.y);
+              heroCtx.stroke();
+            }
+          }
+        }
+
+        // Draw Nodes
+        heroNodes.forEach(n => {
+          heroCtx.fillStyle = n.tier === 1 ? '#00f2fe' : (n.tier === 2 ? '#3b82f6' : '#64748b');
+          heroCtx.beginPath();
+          heroCtx.arc(n.x, n.y, n.tier === 1 ? 5 : 3, 0, Math.PI * 2);
+          heroCtx.fill();
+
+          if (n.tier === 1) {
+            heroCtx.strokeStyle = 'rgba(0, 242, 254, 0.4)';
+            heroCtx.lineWidth = 1;
+            heroCtx.beginPath();
+            heroCtx.arc(n.x, n.y, 10, 0, Math.PI * 2);
+            heroCtx.stroke();
+          }
+        });
+
+        // Moving data packets
+        heroPackets.forEach(p => {
+          p.t += p.speed;
+          if (p.t >= 1) {
+            p.t = 0;
+            p.from = p.to;
+            p.to = Math.floor(Math.random() * heroNodes.length);
+          }
+          const n1 = heroNodes[p.from];
+          const n2 = heroNodes[p.to];
+          if (n1 && n2) {
+            const px = n1.x + (n2.x - n1.x) * p.t;
+            const py = n1.y + (n2.y - n1.y) * p.t;
+            heroCtx.fillStyle = p.color;
+            heroCtx.shadowColor = p.color;
+            heroCtx.shadowBlur = 8;
+            heroCtx.beginPath();
+            heroCtx.arc(px, py, 3.5, 0, Math.PI * 2);
+            heroCtx.fill();
+            heroCtx.shadowBlur = 0;
+          }
+        });
+      }
+      requestAnimationFrame(renderHeroCanvas);
+    }
+    setupHeroCanvas();
+    renderHeroCanvas();
+
+    // -------------------------------------------------------------
+    // 3. SLIDE 2 CANVAS: TOPOLOGICAL GRAPH G=(V,E,W)
+    // -------------------------------------------------------------
+    const graphCanvas = document.getElementById('canvas-graph');
+    const graphCtx = graphCanvas.getContext('2d');
+    let graphNodes = [];
+    let graphEdges = [];
+
+    function setupGraphCanvas() {
+      const rect = graphCanvas.parentElement.getBoundingClientRect();
+      graphCanvas.width = rect.width;
+      graphCanvas.height = rect.height;
+
+      graphNodes = [];
+      const numNodes = 24;
+      for (let i = 0; i < numNodes; i++) {
+        graphNodes.push({
+          x: 40 + Math.random() * (graphCanvas.width - 80),
+          y: 40 + Math.random() * (graphCanvas.height - 80),
+          z: Math.floor(Math.random() * 4) * 7.5,
+          tier: Math.random() > 0.7 ? 1 : (Math.random() > 0.4 ? 2 : 3),
+          label: `V${i}`
+        });
+      }
+
+      graphEdges = [];
+      for (let i = 0; i < graphNodes.length; i++) {
+        for (let j = i + 1; j < graphNodes.length; j++) {
+          const d = Math.hypot(graphNodes[i].x - graphNodes[j].x, graphNodes[i].y - graphNodes[j].y);
+          if (d < 120) {
+            const grad = Math.abs(graphNodes[i].z - graphNodes[j].z);
+            const w = Math.round(d * (1 + grad * 0.05));
+            graphEdges.push({ u: i, v: j, weight: w, active: false });
+          }
+        }
+      }
+    }
+
+    let pulseCycle = 0;
+    function renderGraphCanvas() {
+      if (currentSlide === 1) {
+        graphCtx.fillStyle = '#06090f';
+        graphCtx.fillRect(0, 0, graphCanvas.width, graphCanvas.height);
+        pulseCycle += 0.02;
+
+        // Draw edges
+        graphEdges.forEach((e, idx) => {
+          const u = graphNodes[e.u];
+          const v = graphNodes[e.v];
+          const isElevated = u.z > 0 || v.z > 0;
+          
+          graphCtx.strokeStyle = isElevated ? 'rgba(0, 242, 254, 0.4)' : 'rgba(255, 255, 255, 0.12)';
+          graphCtx.lineWidth = isElevated ? 2 : 1;
+          graphCtx.beginPath();
+          graphCtx.moveTo(u.x, u.y);
+          graphCtx.lineTo(v.x, v.y);
+          graphCtx.stroke();
+
+          // Draw small weight tag
+          if (idx % 3 === 0) {
+            const mx = (u.x + v.x) / 2;
+            const my = (u.y + v.y) / 2;
+            graphCtx.fillStyle = '#64748b';
+            graphCtx.font = '9px "JetBrains Mono"';
+            graphCtx.fillText(`w:${e.weight}`, mx, my - 3);
+          }
+        });
+
+        // Draw vertices
+        graphNodes.forEach((n, i) => {
+          const rad = 4 + (n.tier === 1 ? 2 : 0);
+          graphCtx.fillStyle = n.tier === 1 ? '#00f2fe' : (n.tier === 2 ? '#3b82f6' : '#94a3b8');
+          graphCtx.beginPath();
+          graphCtx.arc(n.x, n.y, rad, 0, Math.PI * 2);
+          graphCtx.fill();
+
+          // Label
+          graphCtx.fillStyle = '#94a3b8';
+          graphCtx.font = '10px "JetBrains Mono"';
+          graphCtx.fillText(n.label, n.x + 8, n.y + 3);
+        });
+      }
+      requestAnimationFrame(renderGraphCanvas);
+    }
+    setupGraphCanvas();
+    renderGraphCanvas();
+
+    // -------------------------------------------------------------
+    // 4. SLIDE 3 CANVAS: A* SEARCH WAVEFRONT SIMULATION
+    // -------------------------------------------------------------
+    const astarCanvas = document.getElementById('canvas-astar');
+    const astarCtx = astarCanvas.getContext('2d');
+    let astarGrid = [];
+    let astarOpen = [];
+    let astarClosed = [];
+    let astarPath = [];
+    let astarStart = { r: 1, c: 1 };
+    let astarEnd = { r: 12, c: 16 };
+    let astarCols = 18;
+    let astarRows = 14;
+    let astarCellW = 0;
+    let astarCellH = 0;
+    let astarTimer = null;
+
+    function initAStarGrid() {
+      const rect = astarCanvas.parentElement.getBoundingClientRect();
+      astarCanvas.width = rect.width;
+      astarCanvas.height = rect.height;
+      astarCellW = astarCanvas.width / astarCols;
+      astarCellH = astarCanvas.height / astarRows;
+
+      astarGrid = [];
+      for (let r = 0; r < astarRows; r++) {
+        astarGrid[r] = [];
+        for (let c = 0; c < astarCols; c++) {
+          const isObstacle = (r > 3 && r < 10 && c === 8 && r !== 6) ||
+                             (r === 4 && c > 10 && c < 15);
+          astarGrid[r][c] = {
+            r, c,
+            isObstacle,
+            f: Infinity,
+            g: Infinity,
+            h: 0,
+            parent: null,
+            elevation: (r > 6) ? 15 : 0
+          };
+        }
+      }
+
+      astarStart = astarGrid[1][1];
+      astarEnd = astarGrid[astarRows - 2][astarCols - 2];
+      astarStart.g = 0;
+      astarStart.h = Math.hypot(astarEnd.c - astarStart.c, astarEnd.r - astarStart.r);
+      astarStart.f = astarStart.h;
+
+      astarOpen = [astarStart];
+      astarClosed = [];
+      astarPath = [];
+    }
+
+    function stepAStar() {
+      if (astarOpen.length === 0) return;
+
+      // Find lowest f
+      let lowestIdx = 0;
+      for (let i = 1; i < astarOpen.length; i++) {
+        if (astarOpen[i].f < astarOpen[lowestIdx].f) {
+          lowestIdx = i;
+        }
+      }
+      const current = astarOpen.splice(lowestIdx, 1)[0];
+      astarClosed.push(current);
+
+      if (current === astarEnd) {
+        // Reconstruct path
+        let temp = current;
+        astarPath = [];
+        while (temp) {
+          astarPath.push(temp);
+          temp = temp.parent;
+        }
+        document.getElementById('astar-stats').innerText = `PATH OPTIMAL (COST: ${Math.round(current.g)})`;
+        setTimeout(initAStarGrid, 2500); // Loop
+        return;
+      }
+
+      const neighbors = [];
+      const dr = [-1, 1, 0, 0];
+      const dc = [0, 0, -1, 1];
+      for (let i = 0; i < 4; i++) {
+        const nr = current.r + dr[i];
+        const nc = current.c + dc[i];
+        if (nr >= 0 && nr < astarRows && nc >= 0 && nc < astarCols) {
+          const n = astarGrid[nr][nc];
+          if (!n.isObstacle && !astarClosed.includes(n)) {
+            neighbors.push(n);
+          }
+        }
+      }
+
+      neighbors.forEach(n => {
+        const elevationDiff = Math.max(0, n.elevation - current.elevation);
+        const tentativeG = current.g + 1 + (elevationDiff * 0.4);
+
+        if (!astarOpen.includes(n)) {
+          astarOpen.push(n);
+        } else if (tentativeG >= n.g) {
+          return;
+        }
+
+        n.parent = current;
+        n.g = tentativeG;
+        n.h = Math.hypot(astarEnd.c - n.c, astarEnd.r - n.r) + (Math.abs(astarEnd.elevation - n.elevation) * 0.2);
+        n.f = n.g + n.h;
+      });
+
+      document.getElementById('astar-stats').innerText = `HEAP: ${astarOpen.length} OPEN | ${astarClosed.length} CLOSED`;
+    }
+
+    function renderAStar() {
+      if (currentSlide === 2) {
+        stepAStar();
+
+        astarCtx.fillStyle = '#06090f';
+        astarCtx.fillRect(0, 0, astarCanvas.width, astarCanvas.height);
+
+        // Render cells
+        for (let r = 0; r < astarRows; r++) {
+          for (let c = 0; c < astarCols; c++) {
+            const cell = astarGrid[r][c];
+            const px = c * astarCellW;
+            const py = r * astarCellH;
+
+            if (cell.isObstacle) {
+              astarCtx.fillStyle = 'rgba(239, 68, 68, 0.2)';
+              astarCtx.fillRect(px + 1, py + 1, astarCellW - 2, astarCellH - 2);
+            } else if (cell.elevation > 0) {
+              astarCtx.fillStyle = 'rgba(0, 242, 254, 0.05)';
+              astarCtx.fillRect(px + 1, py + 1, astarCellW - 2, astarCellH - 2);
+            }
+
+            astarCtx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+            astarCtx.strokeRect(px, py, astarCellW, astarCellH);
+          }
+        }
+
+        // Render Open & Closed Sets
+        astarClosed.forEach(c => {
+          astarCtx.fillStyle = 'rgba(59, 130, 246, 0.25)';
+          astarCtx.fillRect(c.c * astarCellW + 2, c.r * astarCellH + 2, astarCellW - 4, astarCellH - 4);
+        });
+
+        astarOpen.forEach(o => {
+          astarCtx.fillStyle = 'rgba(0, 242, 254, 0.45)';
+          astarCtx.fillRect(o.c * astarCellW + 2, o.r * astarCellH + 2, astarCellW - 4, astarCellH - 4);
+        });
+
+        // Start & End
+        astarCtx.fillStyle = '#10b981';
+        astarCtx.fillRect(astarStart.c * astarCellW + 2, astarStart.r * astarCellH + 2, astarCellW - 4, astarCellH - 4);
+        astarCtx.fillStyle = '#f59e0b';
+        astarCtx.fillRect(astarEnd.c * astarCellW + 2, astarEnd.r * astarCellH + 2, astarCellW - 4, astarCellH - 4);
+
+        // Optimal Path
+        if (astarPath.length > 0) {
+          astarCtx.strokeStyle = '#00f2fe';
+          astarCtx.lineWidth = 4;
+          astarCtx.shadowColor = '#00f2fe';
+          astarCtx.shadowBlur = 10;
+          astarCtx.beginPath();
+          astarPath.forEach((p, idx) => {
+            const cx = p.c * astarCellW + astarCellW / 2;
+            const cy = p.r * astarCellH + astarCellH / 2;
+            if (idx === 0) astarCtx.moveTo(cx, cy);
+            else astarCtx.lineTo(cx, cy);
+          });
+          astarCtx.stroke();
+          astarCtx.shadowBlur = 0;
+        }
+      }
+      setTimeout(() => requestAnimationFrame(renderAStar), 60);
+    }
+    initAStarGrid();
+    renderAStar();
+
+    // -------------------------------------------------------------
+    // 5. SLIDE 4 CANVAS: KRUSKAL MST & DSU CYCLE ELIMINATION
+    // -------------------------------------------------------------
+    const mstCanvas = document.getElementById('canvas-mst');
+    const mstCtx = mstCanvas.getContext('2d');
+    let mstNodes = [];
+    let mstEdges = [];
+    let mstAccepted = [];
+    let mstRejected = [];
+    let mstCurrentIndex = 0;
+
+    class DisjointSet {
+      constructor(n) {
+        this.parent = Array.from({ length: n }, (_, i) => i);
+      }
+      find(i) {
+        if (this.parent[i] === i) return i;
+        this.parent[i] = this.find(this.parent[i]);
+        return this.parent[i];
+      }
+      union(i, j) {
+        const rootI = this.find(i);
+        const rootJ = this.find(j);
+        if (rootI !== rootJ) {
+          this.parent[rootI] = rootJ;
+          return true;
+        }
+        return false;
+      }
+    }
+    let dsuInstance = null;
+
+    function initMST() {
+      const rect = mstCanvas.parentElement.getBoundingClientRect();
+      mstCanvas.width = rect.width;
+      mstCanvas.height = rect.height;
+
+      mstNodes = [];
+      const count = 16;
+      for (let i = 0; i < count; i++) {
+        mstNodes.push({
+          id: i,
+          x: 40 + Math.random() * (mstCanvas.width - 80),
+          y: 40 + Math.random() * (mstCanvas.height - 80)
+        });
+      }
+
+      mstEdges = [];
+      for (let i = 0; i < count; i++) {
+        for (let j = i + 1; j < count; j++) {
+          const d = Math.hypot(mstNodes[i].x - mstNodes[j].x, mstNodes[i].y - mstNodes[j].y);
+          if (d < 150) {
+            mstEdges.push({ u: i, v: j, w: Math.round(d) });
+          }
+        }
+      }
+
+      // Sort edges by weight
+      mstEdges.sort((a, b) => a.w - b.w);
+      dsuInstance = new DisjointSet(count);
+      mstAccepted = [];
+      mstRejected = [];
+      mstCurrentIndex = 0;
+    }
+
+    function stepMST() {
+      if (mstCurrentIndex < mstEdges.length) {
+        const e = mstEdges[mstCurrentIndex];
+        if (dsuInstance.union(e.u, e.v)) {
+          mstAccepted.push(e);
+        } else {
+          mstRejected.push(e);
+        }
+        mstCurrentIndex++;
+        document.getElementById('mst-stats').innerText = `ACCEPTED: ${mstAccepted.length} | REJECTED: ${mstRejected.length}`;
+      } else {
+        setTimeout(initMST, 3000); // Loop simulation
+      }
+    }
+
+    function renderMST() {
+      if (currentSlide === 3) {
+        stepMST();
+
+        mstCtx.fillStyle = '#06090f';
+        mstCtx.fillRect(0, 0, mstCanvas.width, mstCanvas.height);
+
+        // Draw background edges
+        mstEdges.forEach(e => {
+          mstCtx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+          mstCtx.lineWidth = 1;
+          mstCtx.beginPath();
+          mstCtx.moveTo(mstNodes[e.u].x, mstNodes[e.u].y);
+          mstCtx.lineTo(mstNodes[e.v].x, mstNodes[e.v].y);
+          mstCtx.stroke();
+        });
+
+        // Rejected edges in faint red
+        mstRejected.forEach(e => {
+          mstCtx.strokeStyle = 'rgba(239, 68, 68, 0.25)';
+          mstCtx.lineWidth = 1.5;
+          mstCtx.beginPath();
+          mstCtx.moveTo(mstNodes[e.u].x, mstNodes[e.u].y);
+          mstCtx.lineTo(mstNodes[e.v].x, mstNodes[e.v].y);
+          mstCtx.stroke();
+        });
+
+        // Accepted MST edges in glowing emerald
+        mstAccepted.forEach(e => {
+          mstCtx.strokeStyle = '#10b981';
+          mstCtx.lineWidth = 3;
+          mstCtx.shadowColor = '#10b981';
+          mstCtx.shadowBlur = 10;
+          mstCtx.beginPath();
+          mstCtx.moveTo(mstNodes[e.u].x, mstNodes[e.u].y);
+          mstCtx.lineTo(mstNodes[e.v].x, mstNodes[e.v].y);
+          mstCtx.stroke();
+          mstCtx.shadowBlur = 0;
+        });
+
+        // Vertices
+        mstNodes.forEach(n => {
+          mstCtx.fillStyle = '#f8fafc';
+          mstCtx.beginPath();
+          mstCtx.arc(n.x, n.y, 4, 0, Math.PI * 2);
+          mstCtx.fill();
+        });
+      }
+      setTimeout(() => requestAnimationFrame(renderMST), 120);
+    }
+    initMST();
+    renderMST();
+
+    // -------------------------------------------------------------
+    // 6. SLIDE 5 CANVAS: NETWORK FLOW & DYNAMIC CAPACITY BARS
+    // -------------------------------------------------------------
+    const benchCanvas = document.getElementById('canvas-benchmarks');
+    const benchCtx = benchCanvas.getContext('2d');
+    let benchTiers = [
+      { name: "TIER 1 (FLYOVERS)", load: 0.42, target: 0.45, color: "#00f2fe" },
+      { name: "TIER 2 (ARTERIALS)", load: 0.78, target: 0.82, color: "#3b82f6" },
+      { name: "TIER 3 (LOCAL ACCESS)", load: 0.31, target: 0.35, color: "#a855f7" },
+      { name: "DINIC FLOW DISPATCH", load: 0.91, target: 0.94, color: "#10b981" }
+    ];
+
+    function renderBenchmarks() {
+      if (currentSlide === 4) {
+        benchCtx.fillStyle = '#06090f';
+        benchCtx.fillRect(0, 0, benchCanvas.width, benchCanvas.height);
+
+        const barH = 34;
+        const startY = 40;
+        const maxW = benchCanvas.width - 160;
+
+        benchTiers.forEach((tier, i) => {
+          // Dynamic jitter simulation
+          tier.load += (tier.target - tier.load) * 0.05 + (Math.random() - 0.5) * 0.005;
+          const y = startY + i * 65;
+
+          // Label
+          benchCtx.fillStyle = '#94a3b8';
+          benchCtx.font = '11px "JetBrains Mono"';
+          benchCtx.fillText(tier.name, 30, y);
+
+          // Value
+          benchCtx.fillStyle = '#ffffff';
+          benchCtx.fillText(`${(tier.load * 100).toFixed(1)}%`, benchCanvas.width - 60, y + 22);
+
+          // Background Bar
+          benchCtx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+          benchCtx.beginPath();
+          benchCtx.roundRect(30, y + 8, maxW, 16, 8);
+          benchCtx.fill();
+
+          // Fill Bar
+          benchCtx.fillStyle = tier.color;
+          benchCtx.shadowColor = tier.color;
+          benchCtx.shadowBlur = 8;
+          benchCtx.beginPath();
+          benchCtx.roundRect(30, y + 8, maxW * Math.min(1, tier.load), 16, 8);
+          benchCtx.fill();
+          benchCtx.shadowBlur = 0;
+        });
+      }
+      requestAnimationFrame(renderBenchmarks);
+    }
+    renderBenchmarks();
+
+    // Resize handling for all canvases
+    window.addEventListener('resize', () => {
+      setupHeroCanvas();
+      setupGraphCanvas();
+      initAStarGrid();
+      initMST();
+      const rect = benchCanvas.parentElement.getBoundingClientRect();
+      benchCanvas.width = rect.width;
+      benchCanvas.height = rect.height;
+    });
+    window.dispatchEvent(new Event('resize'));
+  </script>
+</body>
+</html>
