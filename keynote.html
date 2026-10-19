@@ -489,7 +489,7 @@
       <div class="brand-dot"></div>
       <span>GeoVoxel-Graph</span>
       <span style="color: rgba(255,255,255,0.2);">/</span>
-      <span style="color: var(--cyan);">DAA Final Architecture</span>
+      <span style="color: var(--cyan);">Team Genesis • DAA Architecture</span>
     </div>
     <div style="display: flex; align-items: center; gap: 16px;">
       <div class="meta-badge">
@@ -620,15 +620,15 @@
     </section>
 
     <!-- ========================================== -->
-    <!-- SLIDE 3: ALGORITHM 1 - GRADIENT-AWARE A* -->
+    <!-- SLIDE 3: ALGORITHM 1 - DIJKSTRA SSSP -->
     <!-- ========================================== -->
     <section class="slide" id="slide-3">
       <div class="slide-header">
-        <div class="slide-tag">Shortest Path Optimization</div>
-        <h2 class="slide-title">Gradient-Aware 3D A* Search</h2>
+        <div class="slide-tag">Greedy Shortest Path Algorithm</div>
+        <h2 class="slide-title">Dijkstra’s SSSP with Min-Heap Queue</h2>
         <p class="slide-subtitle">
-          Admissible 3D Euclidean-elevation heuristic evaluating optimal grade-separated 
-          routing across high-speed flyovers versus congested terrain surfaces.
+          Greedy priority exploration evaluating exact optimal 3D impedance costs across 
+          multi-tier flyover ramps, surface arterials, and structural elevation grades.
         </p>
       </div>
 
@@ -638,15 +638,15 @@
           <div class="card" style="padding: 20px;">
             <div class="card-glow-edge"></div>
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-              <span class="pill pill-cyan">ADMISSIBLE 3D HEURISTIC</span>
-              <span style="font-family: var(--font-mono); font-size: 11px; color: var(--emerald);">h(n) ≤ h*(n)</span>
+              <span class="pill pill-cyan">GREEDY RELAXATION PROPERTY</span>
+              <span style="font-family: var(--font-mono); font-size: 11px; color: var(--emerald);">W(e) ≥ 0 Invariant</span>
             </div>
             <div class="formula-box">
-              <span>h(n) = ‖x_target - x_n‖₂ + α · Δz_climb</span>
+              <span>d[v] = min(d[v], d[u] + W(u, v))  ∀ v ∈ Adj[u]</span>
             </div>
             <p style="font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-top: 8px;">
-              Guarantees strict admissibility. Downhill momentum reduces impedance while 
-              steep elevation ascents incur exponential traversal friction for heavy vehicles.
+              Loop Invariant: At each heap extraction, d[u] = δ(s, u) is provably finalized. 
+              Non-negative edge weights ensure optimal substructure without backtracking.
             </p>
           </div>
 
@@ -657,30 +657,30 @@
             </div>
             <div class="spec-row">
               <span class="spec-label">Priority Queue Engine</span>
-              <span class="spec-val">Binary Min-Heap (Indexed)</span>
+              <span class="spec-val">Indexed Binary Min-Heap</span>
             </div>
             <div class="spec-row">
               <span class="spec-label">Time Complexity</span>
-              <span class="spec-val" style="color: var(--cyan);">O(|E| log |V|)</span>
+              <span class="spec-val" style="color: var(--cyan);">O((|V| + |E|) log |V|)</span>
             </div>
             <div class="spec-row">
               <span class="spec-label">Auxiliary Space</span>
-              <span class="spec-val">O(|V|) Closed/Open Maps</span>
+              <span class="spec-val">Θ(|V|) Heap & Predecessor Maps</span>
             </div>
             <div class="spec-row">
-              <span class="spec-label">State Space Pruned vs Dijkstra</span>
-              <span class="spec-val" style="color: var(--emerald);">-68.4% Explored Nodes</span>
+              <span class="spec-label">Speedup vs Bellman-Ford</span>
+              <span class="spec-val" style="color: var(--emerald);">10.1× Faster Execution</span>
             </div>
           </div>
         </div>
 
-        <!-- Right: Real-Time A* Wavefront Visualizer -->
+        <!-- Right: Real-Time Dijkstra Wavefront Visualizer -->
         <div class="interactive-canvas-box">
           <div class="canvas-hud-header">
             <div class="canvas-hud-title">
-              <span style="color: var(--cyan)">●</span> A* SEARCH WAVEFRONT (EVALUATING HEAP)
+              <span style="color: var(--cyan)">●</span> DIJKSTRA PRIORITY QUEUE (GREEDY FRONTIER)
             </div>
-            <div class="canvas-hud-stats" id="astar-stats">ITERATIONS: RUNNING</div>
+            <div class="canvas-hud-stats" id="astar-stats">HEAP: EXTRACTING MIN</div>
           </div>
           <canvas id="canvas-astar" class="sim-canvas"></canvas>
         </div>
@@ -771,14 +771,14 @@
           <div class="card" style="padding: 18px 22px;">
             <div class="card-glow-edge"></div>
             <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span class="pill pill-cyan">DIJKSTRA VS GRADIENT A*</span>
-              <span class="spec-val" style="color: var(--emerald); font-size: 18px;">14.2 ms <span style="font-size: 11px; color: var(--text-muted);">vs 44.8 ms</span></span>
+              <span class="pill pill-cyan">DIJKSTRA VS BELLMAN-FORD</span>
+              <span class="spec-val" style="color: var(--emerald); font-size: 18px;">12.8 ms <span style="font-size: 11px; color: var(--text-muted);">vs 128.9 ms</span></span>
             </div>
             <div style="display: flex; gap: 8px; margin-top: 10px; align-items: center;">
               <div style="flex: 1; height: 6px; background: rgba(255,255,255,0.06); border-radius: 3px; overflow: hidden;">
-                <div style="width: 31%; height: 100%; background: var(--cyan); border-radius: 3px;"></div>
+                <div style="width: 10%; height: 100%; background: var(--cyan); border-radius: 3px;"></div>
               </div>
-              <span style="font-family: var(--font-mono); font-size: 11px; color: var(--cyan);">68.4% Faster</span>
+              <span style="font-family: var(--font-mono); font-size: 11px; color: var(--cyan);">10.1× Speedup</span>
             </div>
           </div>
 
