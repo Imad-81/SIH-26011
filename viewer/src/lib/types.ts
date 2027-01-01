@@ -230,3 +230,31 @@ export interface CityManifestEntry {
   generatedAt?: string;
 }
 
+export type FloodFilterMode = 'all' | 'inundated' | 'safe';
+
+export interface SpatialFilterCriteria {
+  minHeight: number;
+  maxHeight: number;
+  buildingTypes: string[];
+  heightSources: string[];
+  onlyWithFloorPlans: boolean;
+  floodStatus: FloodFilterMode;
+}
+
+export interface SpatialFilterSummary {
+  matchedCount: number;
+  totalCount: number;
+  totalFootprintM2: number;
+  totalVolumeM3: number;
+  estimatedAnnualSolarMwh: number;
+  inundatedCount: number;
+}
+
+export const DEFAULT_SPATIAL_FILTER: SpatialFilterCriteria = {
+  minHeight: 0,
+  maxHeight: 250,
+  buildingTypes: [],
+  heightSources: [],
+  onlyWithFloorPlans: false,
+  floodStatus: 'all',
+};
