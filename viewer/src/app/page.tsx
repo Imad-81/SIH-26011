@@ -5,7 +5,21 @@ import { useState, useCallback, useMemo, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useBuildingData } from '@/hooks/useBuildingData';
 import { useCadastreData } from '@/hooks/useCadastreData';
-import { SelectedBuilding, LandmarkData, RenderMode, TimeOfDay, BuildingData, CityManifestEntry } from '@/lib/types';
+import {
+  SelectedBuilding,
+  LandmarkData,
+  RenderMode,
+  TimeOfDay,
+  BuildingData,
+  CityManifestEntry,
+  SpatialFilterCriteria,
+  DEFAULT_SPATIAL_FILTER,
+} from '@/lib/types';
+import {
+  filterBuildings,
+  isFilterActive,
+  summarizeFilteredBuildings,
+} from '@/lib/spatialFilter';
 import LoadingScreen from '@/components/LoadingScreen';
 import BuildingInfo from '@/components/BuildingInfo';
 import LandmarkModal from '@/components/LandmarkModal';
@@ -14,6 +28,7 @@ import TopBar from '@/components/TopBar';
 import FloodControl from '@/components/FloodControl';
 import AnalyticsModal from '@/components/AnalyticsModal';
 import PitchModeHUD from '@/components/PitchModeHUD';
+import SpatialFilterPanel from '@/components/SpatialFilterPanel';
 import { CAMERA_PRESETS } from '@/components/CameraController';
 import { SCALE } from '@/lib/geo';
 
@@ -105,8 +120,36 @@ export default function Home() {
 
   const floodLevelMeters = baseWaterElevation + floodRise;
   const [floodControlOpen, setFloodControlOpen] = useState(false);
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
+  const [filterCriteria, setFilterCriteria] = useState<SpatialFilterCriteria>(DEFAULT_SPATIAL_FILTER);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [isTourActive, setIsTourActive] = useState(false);
+
+  const defaultElevation = terrain?.centerElevation ?? 569.0;
+  const filterActive = useMemo(() => isFilterActive(filterCriteria), [filterCriteria]);
+
+  const matchedBuildings = useMemo(() => {
+    if (!buildings?.buildings) return [];
+    if (!filterActive) return buildings.buildings;
+    return filterBuildings(buildings.buildings, filterCriteria, floodLevelMeters, defaultElevation);
+  }, [buildings, filterActive, filterCriteria, floodLevelMeters, defaultElevation]);
+
+  const highlightedIds = useMemo(() => {
+    if (!filterActive) return undefined;
+    return new Set(matchedBuildings.map((b) => b.id));
+  }, [filterActive, matchedBuildings]);
+
+  const filterSummary = useMemo(
+    () =>
+      summarizeFilteredBuildings(
+        matchedBuildings,
+        buildings?.buildings.length ?? 0,
+        floodLevelMeters,
+        defaultElevation,
+        solarGhi
+      ),
+    [matchedBuildings, buildings, floodLevelMeters, defaultElevation, solarGhi]
+  );
   const [autoRotate, setAutoRotate] = useState(false);
   const [showRoads, setShowRoads] = useState(true);
   const [showTraffic, setShowTraffic] = useState(true);
@@ -163,6 +206,7 @@ export default function Home() {
     setSelectedFloorIndex(0);
     setSelectedUnitId(null);
     setIsFloorIsolated(false);
+    setFilterCriteria(DEFAULT_SPATIAL_FILTER);
     setCameraTargetPos([0, 350, 450]);
     setCameraLookAt([0, 0, 0]);
   }, []);
@@ -202,6 +246,7 @@ export default function Home() {
     setSelectedLandmark(null);
     setAnalyticsOpen(false);
     setFloodControlOpen(false);
+    setFilterPanelOpen(false);
     setIsTourActive(false);
     setCameraTargetPos([1200, 480, 1200]);
     setCameraLookAt([0, 50, 0]);
@@ -215,6 +260,26 @@ export default function Home() {
   const handleTogglePitchPause = useCallback(() => {
     setPitchPaused((prev) => !prev);
   }, []);
+
+  // Global keyboard shortcuts (Escape closes overlays & clears selection)
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      if (analyticsOpen) {
+        setAnalyticsOpen(false);
+      } else if (filterPanelOpen) {
+        setFilterPanelOpen(false);
+      } else if (floodControlOpen) {
+        setFloodControlOpen(false);
+      } else if (selectedBuilding) {
+        setSelectedBuilding(null);
+      } else if (selectedLandmark) {
+        setSelectedLandmark(null);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [analyticsOpen, filterPanelOpen, floodControlOpen, selectedBuilding, selectedLandmark]);
 
   if (error) {
     return (
@@ -259,6 +324,7 @@ export default function Home() {
             autoRotate={autoRotate}
             showRoads={showRoads}
             showTraffic={showTraffic}
+            highlightedIds={highlightedIds}
             cameraTargetPos={cameraTargetPos}
             cameraLookAt={cameraLookAt}
             onBuildingSelect={handleBuildingSelect}
@@ -325,6 +391,26 @@ export default function Home() {
           selectedCityId={selectedCityId}
           onSelectCity={handleSelectCity}
           onTogglePitchMode={handleLaunchPitchMode}
+          filterPanelOpen={filterPanelOpen}
+          onToggleFilterPanel={() => setFilterPanelOpen((prev) => !prev)}
+          isFilterActive={filterActive}
+        />
+      )}
+
+      {/* Multi-Criteria Spatial Query & Cadastral Export Panel */}
+      {loadingComplete && !isPitchMode && filterPanelOpen && buildings && (
+        <SpatialFilterPanel
+          buildings={buildings.buildings}
+          matchedBuildings={matchedBuildings}
+          summary={filterSummary}
+          criteria={filterCriteria}
+          onCriteriaChange={setFilterCriteria}
+          onClose={() => setFilterPanelOpen(false)}
+          aoi={buildings.aoi}
+          floodLevelMeters={floodLevelMeters}
+          defaultElevation={defaultElevation}
+          solarGhi={solarGhi}
+          cityId={selectedCityId}
         />
       )}
 
@@ -392,7 +478,7 @@ export default function Home() {
       {loadingComplete && !isPitchMode && (
         <div className="controls-hint flex items-center gap-2">
           <span>orbit: drag</span> · <span>zoom: scroll</span> · <span>pan: right-click</span> ·{' '}
-          <span className="text-cyan-400">drone: top bar</span>
+          <span className="text-cyan-400">search: ⌘K</span> · <span>close: Esc</span>
         </div>
       )}
     </main>
