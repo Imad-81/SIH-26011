@@ -14,6 +14,8 @@ import TopBar from '@/components/TopBar';
 import FloodControl from '@/components/FloodControl';
 import AnalyticsModal from '@/components/AnalyticsModal';
 import PitchModeHUD from '@/components/PitchModeHUD';
+import CompareTray from '@/components/CompareTray';
+import BuildingCompareModal from '@/components/BuildingCompareModal';
 import { CAMERA_PRESETS } from '@/components/CameraController';
 import { SCALE } from '@/lib/geo';
 
@@ -106,6 +108,8 @@ export default function Home() {
   const floodLevelMeters = baseWaterElevation + floodRise;
   const [floodControlOpen, setFloodControlOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [pinnedBuildings, setPinnedBuildings] = useState<BuildingData[]>([]);
+  const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [isTourActive, setIsTourActive] = useState(false);
   const [autoRotate, setAutoRotate] = useState(false);
   const [showRoads, setShowRoads] = useState(true);
@@ -163,6 +167,8 @@ export default function Home() {
     setSelectedFloorIndex(0);
     setSelectedUnitId(null);
     setIsFloorIsolated(false);
+    setPinnedBuildings([]);
+    setCompareModalOpen(false);
     setCameraTargetPos([0, 350, 450]);
     setCameraLookAt([0, 0, 0]);
   }, []);
@@ -201,6 +207,7 @@ export default function Home() {
     setSelectedBuilding(null);
     setSelectedLandmark(null);
     setAnalyticsOpen(false);
+    setCompareModalOpen(false);
     setFloodControlOpen(false);
     setIsTourActive(false);
     setCameraTargetPos([1200, 480, 1200]);
@@ -214,6 +221,23 @@ export default function Home() {
 
   const handleTogglePitchPause = useCallback(() => {
     setPitchPaused((prev) => !prev);
+  }, []);
+
+  const handleToggleCompare = useCallback((b: BuildingData) => {
+    setPinnedBuildings((prev) => {
+      const exists = prev.some((item) => item.id === b.id);
+      if (exists) return prev.filter((item) => item.id !== b.id);
+      if (prev.length >= 3) return prev;
+      return [...prev, b];
+    });
+  }, []);
+
+  const handleRemoveCompare = useCallback((id: string) => {
+    setPinnedBuildings((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      if (next.length < 2) setCompareModalOpen(false);
+      return next;
+    });
   }, []);
 
   if (error) {
@@ -343,6 +367,11 @@ export default function Home() {
           onToggleFloorIsolation={() => setIsFloorIsolated((prev) => !prev)}
           cityName={buildings?.aoi?.name || buildings?.aoi?.city}
           solarGhi={solarGhi}
+          isPinnedForCompare={
+            selectedBuilding ? pinnedBuildings.some((item) => item.id === selectedBuilding.id) : false
+          }
+          compareCount={pinnedBuildings.length}
+          onToggleCompare={handleToggleCompare}
         />
       )}
 
@@ -376,6 +405,33 @@ export default function Home() {
       {/* Urban Analytics & Solar Clean Energy Modal */}
       {analyticsOpen && !isPitchMode && (
         <AnalyticsModal onClose={() => setAnalyticsOpen(false)} cityId={selectedCityId} />
+      )}
+
+      {/* Floating Comparison Tray & Side-by-Side Comparison Modal */}
+      {loadingComplete && !isPitchMode && (
+        <CompareTray
+          pinnedBuildings={pinnedBuildings}
+          onRemove={handleRemoveCompare}
+          onClear={() => {
+            setPinnedBuildings([]);
+            setCompareModalOpen(false);
+          }}
+          onOpenCompare={() => setCompareModalOpen(true)}
+          onFlyTo={handleFlyToBuilding}
+        />
+      )}
+
+      {compareModalOpen && !isPitchMode && (
+        <BuildingCompareModal
+          buildings={pinnedBuildings}
+          floodLevelMeters={floodLevelMeters}
+          defaultElevation={terrain?.centerElevation ?? 569.0}
+          solarGhi={solarGhi}
+          cityId={selectedCityId}
+          onClose={() => setCompareModalOpen(false)}
+          onRemove={handleRemoveCompare}
+          onFlyTo={handleFlyToBuilding}
+        />
       )}
 
       {/* Dynamic Render Mode Legend */}
