@@ -70,6 +70,7 @@ export default function TopBar({
   const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const cityDropdownRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const currentCity = useMemo(() => {
     return cities.find((c) => c.id === selectedCityId) || cities[0];
@@ -119,8 +120,26 @@ export default function TopBar({
         setCityDropdownOpen(false);
       }
     }
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      } else if (
+        e.key === '/' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA'
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    }
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   return (
@@ -242,8 +261,9 @@ export default function TopBar({
         >
           <span className="text-gray-400 text-sm">🔍</span>
           <input
+            ref={searchInputRef}
             type="text"
-            placeholder="Search Qualcomm, 2D/3D ULPIN, Sy No..."
+            placeholder="Search Qualcomm, ULPIN, Sy No... (⌘K)"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onFocus={() => setSearchFocused(true)}

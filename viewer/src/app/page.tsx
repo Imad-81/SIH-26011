@@ -261,6 +261,26 @@ export default function Home() {
     setPitchPaused((prev) => !prev);
   }, []);
 
+  // Global keyboard shortcuts (Escape closes overlays & clears selection)
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      if (analyticsOpen) {
+        setAnalyticsOpen(false);
+      } else if (filterPanelOpen) {
+        setFilterPanelOpen(false);
+      } else if (floodControlOpen) {
+        setFloodControlOpen(false);
+      } else if (selectedBuilding) {
+        setSelectedBuilding(null);
+      } else if (selectedLandmark) {
+        setSelectedLandmark(null);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [analyticsOpen, filterPanelOpen, floodControlOpen, selectedBuilding, selectedLandmark]);
+
   if (error) {
     return (
       <div className="h-screen flex items-center justify-center" style={{ background: '#0a0a1a' }}>
@@ -458,7 +478,7 @@ export default function Home() {
       {loadingComplete && !isPitchMode && (
         <div className="controls-hint flex items-center gap-2">
           <span>orbit: drag</span> · <span>zoom: scroll</span> · <span>pan: right-click</span> ·{' '}
-          <span className="text-cyan-400">drone: top bar</span>
+          <span className="text-cyan-400">search: ⌘K</span> · <span>close: Esc</span>
         </div>
       )}
     </main>
