@@ -14,6 +14,12 @@ import TopBar from '@/components/TopBar';
 import FloodControl from '@/components/FloodControl';
 import AnalyticsModal from '@/components/AnalyticsModal';
 import PitchModeHUD from '@/components/PitchModeHUD';
+import MeasurementHUD from '@/components/MeasurementHUD';
+import {
+  buildShareableViewerUrl,
+  parseViewerUrlState,
+  serializeViewerUrlState,
+} from '@/lib/urlState';
 import { CAMERA_PRESETS } from '@/components/CameraController';
 import { SCALE } from '@/lib/geo';
 
@@ -106,6 +112,11 @@ export default function Home() {
   const floodLevelMeters = baseWaterElevation + floodRise;
   const [floodControlOpen, setFloodControlOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [measureMode, setMeasureMode] = useState(false);
+  const [measureFrom, setMeasureFrom] = useState<BuildingData | null>(null);
+  const [measureTo, setMeasureTo] = useState<BuildingData | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [pendingDeepLinkBuildingId, setPendingDeepLinkBuildingId] = useState<string | null>(null);
   const [isTourActive, setIsTourActive] = useState(false);
   const [autoRotate, setAutoRotate] = useState(false);
   const [showRoads, setShowRoads] = useState(true);
@@ -121,15 +132,55 @@ export default function Home() {
     setLoadingComplete(true);
   }, []);
 
-  const handleBuildingSelect = useCallback((building: SelectedBuilding | null) => {
-    setSelectedBuilding(building);
-    if (building) {
-      setSelectedLandmark(null);
-      setSelectedFloorIndex(0);
-      setSelectedUnitId(null);
-      setIsFloorIsolated(false);
+  // Hydrate initial viewer state from shareable URL query parameters
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const parsed = parseViewerUrlState(window.location.search);
+    if (parsed.city) setSelectedCityId(parsed.city);
+    if (parsed.mode) {
+      setRenderMode(parsed.mode);
+      if (parsed.mode === 'flood') setFloodControlOpen(true);
     }
+    if (parsed.time) setTimeOfDay(parsed.time);
+    if (typeof parsed.flood === 'number') setFloodRise(parsed.flood);
+    if (parsed.buildingId) setPendingDeepLinkBuildingId(parsed.buildingId);
   }, []);
+
+  // Sync current viewer state into browser URL without reloading
+  useEffect(() => {
+    if (typeof window === 'undefined' || !loadingComplete) return;
+    const query = serializeViewerUrlState({
+      city: selectedCityId,
+      mode: renderMode,
+      time: timeOfDay,
+      flood: floodRise,
+      buildingId: selectedBuilding?.id,
+    });
+    const nextUrl = `${window.location.pathname}${query}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [loadingComplete, selectedCityId, renderMode, timeOfDay, floodRise, selectedBuilding]);
+
+  const handleBuildingSelect = useCallback(
+    (building: SelectedBuilding | null) => {
+      if (measureMode && building) {
+        if (!measureFrom || (measureFrom && measureTo)) {
+          setMeasureFrom(building);
+          setMeasureTo(null);
+        } else {
+          setMeasureTo(building);
+        }
+        return;
+      }
+      setSelectedBuilding(building);
+      if (building) {
+        setSelectedLandmark(null);
+        setSelectedFloorIndex(0);
+        setSelectedUnitId(null);
+        setIsFloorIsolated(false);
+      }
+    },
+    [measureMode, measureFrom, measureTo]
+  );
 
   const handleLandmarkSelect = useCallback((landmark: LandmarkData) => {
     setSelectedLandmark(landmark);
@@ -156,6 +207,31 @@ export default function Home() {
     }
   }, []);
 
+  // Resolve deep-linked building once dataset finishes loading
+  useEffect(() => {
+    if (!pendingDeepLinkBuildingId || !buildings?.buildings?.length) return;
+    const target = buildings.buildings.find((b) => b.id === pendingDeepLinkBuildingId);
+    if (target) {
+      setSelectedBuilding(target as SelectedBuilding);
+      handleFlyToBuilding(target);
+    }
+    setPendingDeepLinkBuildingId(null);
+  }, [pendingDeepLinkBuildingId, buildings, handleFlyToBuilding]);
+
+  const handleCopyShareLink = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const url = buildShareableViewerUrl(`${window.location.origin}${window.location.pathname}`, {
+      city: selectedCityId,
+      mode: renderMode,
+      time: timeOfDay,
+      flood: floodRise,
+      buildingId: selectedBuilding?.id,
+    });
+    navigator.clipboard?.writeText(url);
+    setShareCopied(true);
+    setTimeout(() => setShareCopied(false), 2000);
+  }, [selectedCityId, renderMode, timeOfDay, floodRise, selectedBuilding]);
+
   const handleSelectCity = useCallback((cityId: string) => {
     setSelectedCityId(cityId);
     setSelectedBuilding(null);
@@ -163,6 +239,8 @@ export default function Home() {
     setSelectedFloorIndex(0);
     setSelectedUnitId(null);
     setIsFloorIsolated(false);
+    setMeasureFrom(null);
+    setMeasureTo(null);
     setCameraTargetPos([0, 350, 450]);
     setCameraLookAt([0, 0, 0]);
   }, []);
@@ -201,6 +279,9 @@ export default function Home() {
     setSelectedBuilding(null);
     setSelectedLandmark(null);
     setAnalyticsOpen(false);
+    setMeasureMode(false);
+    setMeasureFrom(null);
+    setMeasureTo(null);
     setFloodControlOpen(false);
     setIsTourActive(false);
     setCameraTargetPos([1200, 480, 1200]);
@@ -272,6 +353,8 @@ export default function Home() {
             cityId={selectedCityId}
             isPitchMode={isPitchMode}
             pitchPaused={pitchPaused}
+            measureFrom={measureFrom}
+            measureTo={measureTo}
           />
         </div>
       )}
@@ -325,6 +408,18 @@ export default function Home() {
           selectedCityId={selectedCityId}
           onSelectCity={handleSelectCity}
           onTogglePitchMode={handleLaunchPitchMode}
+          measureMode={measureMode}
+          onToggleMeasureMode={() => {
+            setMeasureMode((prev) => {
+              if (prev) {
+                setMeasureFrom(null);
+                setMeasureTo(null);
+              }
+              return !prev;
+            });
+          }}
+          onCopyShareLink={handleCopyShareLink}
+          shareCopied={shareCopied}
         />
       )}
 
@@ -376,6 +471,25 @@ export default function Home() {
       {/* Urban Analytics & Solar Clean Energy Modal */}
       {analyticsOpen && !isPitchMode && (
         <AnalyticsModal onClose={() => setAnalyticsOpen(false)} cityId={selectedCityId} />
+      )}
+
+      {/* 3D Distance & Bearing Measurement HUD */}
+      {loadingComplete && !isPitchMode && (
+        <MeasurementHUD
+          active={measureMode}
+          measureFrom={measureFrom}
+          measureTo={measureTo}
+          centerElevation={terrain?.centerElevation ?? 569.0}
+          onClear={() => {
+            setMeasureFrom(null);
+            setMeasureTo(null);
+          }}
+          onExit={() => {
+            setMeasureMode(false);
+            setMeasureFrom(null);
+            setMeasureTo(null);
+          }}
+        />
       )}
 
       {/* Dynamic Render Mode Legend */}

@@ -17,6 +17,7 @@ import ParallaxSky from './ParallaxSky';
 import SkyParallaxTracker from './SkyParallaxTracker';
 import PerformanceHUD, { PerformanceTracker } from './PerformanceMonitor';
 import FloorVisualizer from './FloorVisualizer';
+import MeasurementTool from './MeasurementTool';
 import CanvasErrorBoundary from './CanvasErrorBoundary';
 import {
   BuildingData,
@@ -56,6 +57,8 @@ interface SceneProps {
   cityId?: string | null;
   isPitchMode?: boolean;
   pitchPaused?: boolean;
+  measureFrom?: BuildingData | null;
+  measureTo?: BuildingData | null;
 }
 
 function SceneContent({
@@ -84,6 +87,8 @@ function SceneContent({
   isFloorIsolated = false,
   isPitchMode = false,
   pitchPaused = false,
+  measureFrom = null,
+  measureTo = null,
 }: SceneProps) {
   const areaSize = data.aoi.sizeKm;
   const centerElev = terrain?.centerElevation ?? 569.0;
@@ -151,6 +156,13 @@ function SceneContent({
         highlightedIds={highlightedIds}
         onBuildingClick={handleBuildingClick}
         selectedId={selectedBuilding?.id || null}
+      />
+
+      {/* 📏 3D Spatial Ruler Line & Endpoint Beacons */}
+      <MeasurementTool
+        measureFrom={measureFrom}
+        measureTo={measureTo}
+        centerElevation={centerElev}
       />
 
       {/* 📐 3D Cadastre Floor Slice & Unit Highlight */}

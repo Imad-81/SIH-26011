@@ -29,6 +29,10 @@ interface TopBarProps {
   selectedCityId?: string;
   onSelectCity?: (cityId: string) => void;
   onTogglePitchMode?: () => void;
+  measureMode?: boolean;
+  onToggleMeasureMode?: () => void;
+  onCopyShareLink?: () => void;
+  shareCopied?: boolean;
 }
 
 export default function TopBar({
@@ -56,6 +60,10 @@ export default function TopBar({
   selectedCityId = 'hyderabad',
   onSelectCity,
   onTogglePitchMode,
+  measureMode = false,
+  onToggleMeasureMode,
+  onCopyShareLink,
+  shareCopied = false,
 }: TopBarProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -484,6 +492,38 @@ export default function TopBar({
           <span>🌊</span>
           <span>Flood Sim</span>
         </button>
+
+        {/* 3D Distance & Bearing Measurement Tool */}
+        {onToggleMeasureMode && (
+          <button
+            onClick={onToggleMeasureMode}
+            title="Measure 3D distance, elevation delta & bearing between two buildings"
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+              measureMode
+                ? 'bg-pink-500/25 text-pink-200 border border-pink-400/60 shadow-sm'
+                : 'bg-white/5 text-gray-300 hover:text-white hover:bg-white/10 border border-white/10'
+            }`}
+          >
+            <span>📏</span>
+            <span>Measure</span>
+          </button>
+        )}
+
+        {/* Copy Shareable Deep-Link */}
+        {onCopyShareLink && (
+          <button
+            onClick={onCopyShareLink}
+            title="Copy shareable link to current city, view mode & selected building"
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1 ${
+              shareCopied
+                ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/60'
+                : 'bg-white/5 text-gray-300 hover:text-white hover:bg-white/10 border border-white/10'
+            }`}
+          >
+            <span>{shareCopied ? '✓' : '🔗'}</span>
+            <span>{shareCopied ? 'Copied' : 'Share'}</span>
+          </button>
+        )}
 
         {/* Urban Analytics & Solar */}
         <button
