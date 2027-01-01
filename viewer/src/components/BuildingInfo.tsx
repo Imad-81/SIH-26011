@@ -21,6 +21,7 @@ import {
   ChevronRight,
   FileText,
   BadgeCheck,
+  Scale,
 } from 'lucide-react';
 import { SelectedBuilding, BuildingCadastreRecord } from '@/lib/types';
 import { getColorForHeight } from '@/lib/colors';
@@ -38,6 +39,9 @@ interface BuildingInfoProps {
   onToggleFloorIsolation?: () => void;
   cityName?: string;
   solarGhi?: number;
+  isPinnedForCompare?: boolean;
+  compareCount?: number;
+  onToggleCompare?: (building: SelectedBuilding) => void;
 }
 
 function getSourceBadge(source: string): { label: string; color: string; icon: string } {
@@ -92,6 +96,9 @@ export default function BuildingInfo({
   onToggleFloorIsolation,
   cityName,
   solarGhi,
+  isPinnedForCompare = false,
+  compareCount = 0,
+  onToggleCompare,
 }: BuildingInfoProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'cadastre' | 'spatial'>('cadastre');
@@ -211,7 +218,23 @@ export default function BuildingInfo({
             </p>
           </div>
 
-          {/* Close Button */}
+          {/* Compare Pin + Close Buttons */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onToggleCompare && (
+              <button
+                onClick={() => onToggleCompare(building)}
+                disabled={!isPinnedForCompare && compareCount >= 3}
+                className={`px-2.5 h-8 rounded-full text-[11px] font-semibold border transition-all flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  isPinnedForCompare
+                    ? 'bg-cyan-500/25 text-cyan-200 border-cyan-400/60'
+                    : 'bg-white/[0.06] hover:bg-white/[0.14] text-slate-300 hover:text-white border-white/10'
+                }`}
+                title={isPinnedForCompare ? 'Remove from comparison' : 'Pin building to compare (max 3)'}
+              >
+                <Scale size={12} />
+                <span>{isPinnedForCompare ? 'Pinned' : 'Compare'}</span>
+              </button>
+            )}
           <button
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-slate-400 hover:text-white transition-all flex items-center justify-center shrink-0 cursor-pointer"
@@ -219,6 +242,7 @@ export default function BuildingInfo({
           >
             <X size={15} />
           </button>
+          </div>
         </div>
       </div>
 
