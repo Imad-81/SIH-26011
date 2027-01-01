@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "outDir": ".test-dist",
+    "rootDir": "src",
+    "isolatedModules": false,
+    "incremental": false
+  },
+  "include": [
+    "src/lib/types.ts",
+    "src/lib/geo.ts",
+    "src/lib/colors.ts",
+    "src/lib/spatialIndex.ts",
+    "src/lib/__tests__/**/*.test.ts"
+  ]
+}
