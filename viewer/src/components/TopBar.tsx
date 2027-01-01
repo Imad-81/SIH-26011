@@ -29,6 +29,9 @@ interface TopBarProps {
   selectedCityId?: string;
   onSelectCity?: (cityId: string) => void;
   onTogglePitchMode?: () => void;
+  filterPanelOpen?: boolean;
+  onToggleFilterPanel?: () => void;
+  isFilterActive?: boolean;
 }
 
 export default function TopBar({
@@ -56,6 +59,9 @@ export default function TopBar({
   selectedCityId = 'hyderabad',
   onSelectCity,
   onTogglePitchMode,
+  filterPanelOpen = false,
+  onToggleFilterPanel,
+  isFilterActive = false,
 }: TopBarProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -484,6 +490,25 @@ export default function TopBar({
           <span>🌊</span>
           <span>Flood Sim</span>
         </button>
+
+        {/* Spatial Query & Filter Drawer Toggle */}
+        {onToggleFilterPanel && (
+          <button
+            onClick={onToggleFilterPanel}
+            title="Open Multi-Criteria Spatial Filter & Export"
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+              filterPanelOpen || isFilterActive
+                ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/60 shadow-sm'
+                : 'bg-white/5 text-gray-300 hover:text-white hover:bg-white/10 border border-white/10'
+            }`}
+          >
+            <span>🔎</span>
+            <span>Filter</span>
+            {isFilterActive && (
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+            )}
+          </button>
+        )}
 
         {/* Urban Analytics & Solar */}
         <button
